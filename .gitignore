@@ -1,0 +1,7 @@
+CODEGRAPH.json
+CODEGRAPH.html
+CODEGRAPH-*.md
+CODEGRAPH-*.json
+__pycache__/
+*.pyc
+.frames/
