@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>codegraph - system design</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%23d97757'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+*{scrollbar-width:thin;scrollbar-color:#4a4844 transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#3a3936;border-radius:6px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#d97757;background-clip:content-box}
+body{margin:0;background:#1f1e1d;color:#e8e6de;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.wrap{max-width:1180px;margin:0 auto;padding:30px 24px 90px}
+h1{color:#d97757;font-size:22px;margin:0 0 2px}
+.meta{color:#8a8779;font-size:12px;margin-bottom:8px}
+.principle{color:#c9c6ba;font-size:13.5px;margin-bottom:26px}
+nav{position:sticky;top:0;background:rgba(31,30,29,.97);border-bottom:1px solid #3a3936;
+    padding:8px 24px;display:flex;gap:4px;flex-wrap:wrap;z-index:5;margin:0 -24px 22px}
+nav a{color:#8a8779;text-decoration:none;font-size:11.5px;padding:3px 8px;border-radius:5px}
+nav a:hover{background:#2e2d2a;color:#d97757}
+section{margin-bottom:34px;scroll-margin-top:56px}
+h2{font-size:13px;color:#d97757;letter-spacing:1.2px;text-transform:uppercase;margin:0 0 12px;
+   padding-bottom:6px;border-bottom:1px solid #33322f}
+h3{font-size:12px;color:#8a8779;text-transform:uppercase;letter-spacing:1px;margin:16px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:10px}
+th{text-align:left;color:#8a8779;font-weight:600;padding:6px 10px;border-bottom:1px solid #33322f;white-space:nowrap}
+td{padding:6px 10px;border-bottom:1px solid #2a2926;color:#d5d2c6;vertical-align:top;line-height:1.5}
+td b{color:#e8e6de}
+ul{margin:0 0 10px;padding-left:20px}li{font-size:13px;color:#d5d2c6;margin:3px 0;line-height:1.5}
+.prose{font-size:13px;color:#c9c6ba;line-height:1.65;background:#262624;border:1px solid #33322f;
+       border-radius:10px;padding:12px 14px}
+.num{display:inline-block;background:#262624;border:1px solid #33322f;border-radius:8px;
+     padding:8px 12px;margin:0 8px 8px 0;min-width:150px}
+.num b{display:block;color:#d97757;font-size:17px}
+.num span{font-size:11px;color:#8a8779}
+#board{position:relative;overflow-x:auto;padding-bottom:6px}
+.lanes{display:flex;gap:22px;min-width:min-content;position:relative;z-index:2}
+.lane{min-width:180px;flex:1}
+.lane-head{display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:1.1px;
+           text-transform:uppercase;color:#8a8779;margin-bottom:9px}
+.lane-body{background:rgba(38,38,36,.55);border:1px solid #33322f;border-radius:11px;padding:11px;
+           display:flex;flex-direction:column;gap:11px;min-height:110px}
+.node{background:#262624;border:1px solid #3a3936;border-radius:8px;padding:9px 11px}
+.node .label{font-size:13px;color:#e8e6de;font-weight:600}
+.node .note{font-size:11px;color:#8a8779;margin-top:2px}
+.node.hot{border-color:#d97757}
+svg.wires{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.tag{display:inline-block;background:#1b1a19;border:1px solid #33322f;border-radius:999px;
+     padding:1px 8px;font-size:11px;color:#a19e94;margin:2px 4px 0 0}
+.na{color:#6f6c63}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:#8a8779;margin-top:8px}
+.sw{width:20px;height:2px;background:#7fa8b8;display:inline-block;vertical-align:middle}
+.sw.async{background:#d9a55a}
+</style></head><body>
+<div class="wrap">
+<nav id="nav"></nav>
+<h1 id="title"></h1>
+<div class="meta" id="meta"></div>
+<div class="principle" id="principle"></div>
+<div id="sections"></div>
+</div>
+<script>
+const D = {"design": {"meta": {"title": "codegraph", "status": "canonical", "created": "2026-07-25", "framework": "7-step + 5 pillars + observability", "core_principle": "One index, many surfaces. Parse once, answer structurally, never re-read files to guess."}, "s1_clarify": {"functional": ["Index a repository into files, symbols, imports and calls across 6 languages", "Answer where a symbol is defined and everywhere it is referenced", "Answer what breaks if a file or symbol changes, before it is changed", "Type the repository into an ontology with architectural roles inferred from evidence", "Return a structural overview that fits inside a stated token budget", "Rank the next move by payoff over effort and name the files it touches", "Render the same graph as nine views and open any node in the editor", "Serve all of the above to an LLM over MCP without the agent reading files"], "non_functional": [{"nfr": "index latency", "target": "< 30 s for a 400-file repo, single pass, no daemon"}, {"nfr": "query latency", "target": "< 200 ms for map, symbol, impact, def and refs"}, {"nfr": "viewer frame rate", "target": "60 fps at 3,000 nodes on integrated graphics"}, {"nfr": "memory ceiling", "target": "< 250 MB peak for a 400-file repo"}, {"nfr": "context economy", "target": "a repo map costs under 2,000 tokens"}, {"nfr": "correctness honesty", "target": "every lossy resolution reports its own error count"}, {"nfr": "portability", "target": "Python 3.10+, three dependencies, no service, no database"}], "surfaces": [{"surface": "CLI", "domain": "local shell", "stack": "argparse", "actor": "developer", "auth": "OS user"}, {"surface": "MCP server", "domain": "stdio", "stack": "FastMCP", "actor": "Claude / Zed agent", "auth": "process boundary"}, {"surface": "viewer", "domain": "127.0.0.1:7777", "stack": "http.server + canvas", "actor": "developer", "auth": "loopback only"}, {"surface": "TUI", "domain": "terminal", "stack": "ANSI", "actor": "developer", "auth": "OS user"}], "out_of_scope": ["cross-repository graphs", "type-accurate call resolution (that is SCIP or an LSP indexer's job)", "authenticated multi-user access", "persistent server or hosted service", "languages beyond py, js, jsx, mjs, cjs, ts, tsx, go, rs"]}, "s2_estimate": {"metrics": [{"metric": "index, cold", "value": "20.3 s", "how": "422 files, 6 languages, single pass, no daemon"}, {"metric": "peak memory", "value": "9.8 MB", "how": "tracemalloc during build of 3,452 nodes"}, {"metric": "index on disk", "value": "2.09 MB", "how": "CODEGRAPH.json, the only persistence"}, {"metric": "graph size", "value": "3,452 nodes / 4,689 edges", "how": "422 files + 3,030 symbols, 773 imports + 3,916 calls"}, {"metric": "PageRank", "value": "3.55 s", "how": "reversed graph, weighted, alpha 0.85"}, {"metric": "Louvain clusters", "value": "0.045 s", "how": "undirected projection of the file graph"}, {"metric": "repo map", "value": "0.088 s / 1,948 tokens", "how": "ranked overview inside a 2,000-token budget"}, {"metric": "ontology build", "value": "0.18 s", "how": "3,588 entities, 9,063 relations with provenance"}, {"metric": "resolution error", "value": "85 unresolved / 104 ambiguous", "how": "of 773 in-repo imports and 3,916 calls, reported not hidden"}, {"metric": "read:write", "value": "200:1", "how": "one index feeds hundreds of queries; drives the \u00a76 store choice"}], "notes": "Capacity here is about the repository, not about users: this is a single-developer tool with no service. Every figure above is measured on wispy (422 files) rather than projected. The one number that matters for design is the ratio: parsing costs 20 s once, every answer after that costs under 200 ms, which is why the index is a file and not a database."}, "s3_architect": {"lanes": [{"id": "client", "label": "Sources"}, {"id": "edge", "label": "Parse"}, {"id": "services", "label": "Graph + analysis"}, {"id": "data", "label": "Index"}, {"id": "cross", "label": "Surfaces"}], "nodes": [{"id": "repo", "lane": "client", "label": "Repository", "note": "6 languages, skip-list dirs"}, {"id": "ts", "lane": "edge", "label": "tree-sitter", "note": "per-pattern compile, grammar-tolerant"}, {"id": "resolve", "lane": "edge", "label": "Import resolver", "note": "relative, index, tsconfig paths"}, {"id": "graph", "lane": "services", "label": "CodeGraph", "note": "NetworkX DiGraph, files + symbols"}, {"id": "analyse", "lane": "services", "label": "Analysis", "note": "PageRank, Louvain, cycles, churn"}, {"id": "onto", "lane": "services", "label": "Ontology", "note": "typed entities, inferred roles"}, {"id": "json", "lane": "data", "label": "CODEGRAPH.json", "note": "2.09 MB, the only persistence"}, {"id": "watch", "lane": "data", "label": "Watcher", "note": "mtime poll, 2 s, debounced"}, {"id": "cli", "lane": "cross", "label": "CLI", "note": "14 commands"}, {"id": "mcp", "lane": "cross", "label": "MCP server", "note": "14 tools over stdio"}, {"id": "view", "lane": "cross", "label": "Viewer", "note": "9 views, SSE live reload"}, {"id": "tui", "lane": "cross", "label": "TUI", "note": "5 views in the terminal"}], "edges": [{"from": "repo", "to": "ts", "label": "discover"}, {"from": "ts", "to": "resolve", "label": "facts"}, {"from": "resolve", "to": "graph", "label": "edges"}, {"from": "graph", "to": "analyse", "label": ""}, {"from": "graph", "to": "onto", "label": ""}, {"from": "graph", "to": "json", "label": "save"}, {"from": "json", "to": "cli", "label": "load"}, {"from": "json", "to": "mcp", "label": "load"}, {"from": "json", "to": "view", "label": "load"}, {"from": "json", "to": "tui", "label": "load"}, {"from": "watch", "to": "graph", "label": "rebuild", "kind": "async"}, {"from": "watch", "to": "view", "label": "SSE", "kind": "async"}], "request_trace": "An agent calls the MCP tool impact('src/core/agent.ts'). The server loads CODEGRAPH.json once and keeps it in memory. The target resolves to a node; if it is not an exact id, a ranked symbol search picks the best match. The graph is reversed and networkx.descendants walks every incoming calls and imports edge, giving 21 direct and 24 transitive dependents. Those are grouped by owning file and rendered into a text block trimmed to a 1,200-token budget, then returned as the tool result. No source file is read, and no model call is made anywhere in the path."}, "s4_detail": {"edge": [{"concern": "file discovery", "choice": "rglob with a skip-list", "note": "node_modules, dist, .venv, target, _generated"}, {"concern": "grammar loading", "choice": "tree-sitter-language-pack", "note": "306 grammars available, 6 wired"}, {"concern": "query compilation", "choice": "pattern by pattern", "note": "a grammar that rejects one pattern loses that pattern, not the run"}, {"concern": "encoding", "choice": "bytes then utf-8 replace", "note": "never crashes on a mixed-encoding repo"}], "gateway_once": ["path normalisation to forward slashes happens at parse time, so every later layer compares strings safely", "external packages are classified once at resolve time and never counted as failures", "match-level capture grouping pairs a definition with its own name, fixing a whole class of mispairing", "token budgets are applied in one place (context._fit), so every surface truncates identically"], "services": [{"service": "parse", "role": "source to facts", "protocol": "in-process", "scale_driver": "file count x file size"}, {"service": "graph", "role": "facts to nodes and edges", "protocol": "in-process", "scale_driver": "symbol count"}, {"service": "analyse", "role": "importance and structure", "protocol": "in-process", "scale_driver": "edge count, PageRank dominates"}, {"service": "context", "role": "graph to token-budgeted text", "protocol": "in-process", "scale_driver": "requested budget"}, {"service": "viewer", "role": "HTTP + SSE", "protocol": "HTTP/1.1 loopback", "scale_driver": "open browser tabs"}], "spof": [{"layer": "CODEGRAPH.json", "risk": "stale or missing index gives confidently wrong answers", "mitigation": "watcher rebuilds on change; reindex tool exposed to the agent; counts printed on every build"}, {"layer": "tree-sitter grammars", "risk": "a grammar upgrade changes node names and breaks queries", "mitigation": "per-pattern compilation degrades to fewer patterns instead of failing"}, {"layer": "name-based call resolution", "risk": "same-named methods merge into one node", "mitigation": "ambiguous_calls counted and reported, 104 of 3,916 on wispy"}, {"layer": "viewer process", "risk": "dies and the page goes stale", "mitigation": "page shows a lost-connection status rather than pretending to be live"}]}, "s5_api": {"style": "MCP over stdio for agents, argparse CLI for humans, loopback HTTP for the viewer", "why": "the agent is the primary consumer and MCP is the cheapest way to hand it structure instead of text; the CLI shares the same functions so there is one behaviour, not two", "versioning": "none. The index carries both a count summary and full node and edge lists, so a new consumer reads what it needs and old readers keep working.", "pagination": "token budgets rather than pages: every text answer states its budget and appends a truncation marker", "auth_per_class": [{"endpoint_class": "MCP tools", "auth": "process boundary", "notes": "the client spawns the server; no network listener"}, {"endpoint_class": "viewer GET /", "auth": "loopback bind", "notes": "127.0.0.1 only, never 0.0.0.0"}, {"endpoint_class": "viewer /open", "auth": "loopback bind", "notes": "launches the editor, path joined under the repo root"}, {"endpoint_class": "viewer /api/exec", "auth": "loopback bind", "notes": "fixed command allowlist, no shell"}], "error_envelope": "CLI prints a plain sentence and exits non-zero. MCP tools return a string starting with the problem. The viewer returns { ok: false, error } as JSON with a matching HTTP status."}, "s6_data": {"stores": [{"shape": "graph", "store": "NetworkX DiGraph in memory", "why": "PageRank, Louvain, cycles and reachability are one call each; a database would add a query language between the question and the answer"}, {"shape": "index", "store": "CODEGRAPH.json on disk", "why": "human-readable, diffable, greppable, and portable between the CLI, MCP server, viewer and TUI without a running service"}, {"shape": "ontology", "store": "CODEGRAPH-ONTOLOGY.json", "why": "typed entities and relations with provenance, generated on demand rather than stored twice"}], "consistency": "The index is a snapshot, not a live view. Every surface loads it once and holds it; the watcher rebuilds and bumps a version. Staleness is visible rather than silent: the viewer shows the reindex time and the MCP server exposes reindex as a tool.", "tables": [{"table": "nodes[file]", "fields": "id, type, language, lines", "indexes": "id", "written_by": "graph._build", "read_by": "every surface"}, {"table": "nodes[symbol]", "fields": "id, kind, name, file, line, end_line, signature", "indexes": "id, by name at query time", "written_by": "graph._build", "read_by": "def, refs, symbol, hotspots"}, {"table": "edges[imports]", "fields": "from, to", "indexes": "adjacency", "written_by": "resolver", "read_by": "impact, cycles, layers, flow"}, {"table": "edges[calls]", "fields": "from, to, weight", "indexes": "adjacency", "written_by": "call resolution", "read_by": "PageRank, hotspots, symbol context"}, {"table": "counts", "fields": "files, symbols, imports, calls, unresolved_imports, external_imports, ambiguous_calls", "indexes": "n/a", "written_by": "to_dict", "read_by": "every report, so error size stays visible"}], "retention": "One index per repository at its root, overwritten on rebuild. No history, because git already has it.", "backups": "None by design. The index is derived data and rebuilds in 20 s. Backing up derived data would be storing a fact twice."}, "s7_scale": {"current_rung": "rung 2: single process, whole graph in memory, full reparse on change", "ladder": [{"users": "< 100 files", "approach": "parse on every command, no index file needed"}, {"users": "100-2,000 files", "approach": "current design: index once, load into memory, poll mtimes"}, {"users": "2,000-20,000 files", "approach": "incremental reparse of changed files only, cache PageRank between runs"}, {"users": "> 20,000 files", "approach": "move the store to an embedded graph database, stream queries instead of loading the whole graph"}], "cache": "None. Measured cost on a 422-file repo is 20 s to index and 88 ms to answer, so a cache would optimise the fast half of a system whose slow half is parsing.", "load_handling": "Single user, so there is no admission control. The viewer stops running physics once the layout settles (average velocity below 0.05 for 45 frames), which is the only backpressure the system needs.", "fault_tolerance": "Every parse failure is caught per file and skipped, so one unreadable file cannot fail a run. The watcher swallows rebuild exceptions and keeps the previous graph rather than serving nothing.", "dr": "RPO and RTO are both 20 seconds, the time to rebuild from source. This is the one system where losing the entire datastore is not an incident."}, "s8_security": {"authn": "None, and deliberately: the MCP server is spawned by its client and the viewer binds to loopback only. Adding auth to a single-user local tool would be theatre.", "authz": "Filesystem permissions of the invoking user. The tool reads what that user can read.", "rate_limits": "None. There is one caller.", "input_validation": "Paths from the viewer are joined under the repository root and resolved before use. The console dispatches on a fixed command allowlist and never passes a string to a shell.", "secrets": "None handled. The tool never reads .env files, never sends source anywhere, and makes no network calls except the editor launch.", "threats": [{"threat": "path traversal via /open?path=../../etc", "mitigation": "path joined to the repo root and resolved; the editor is launched with an argv list, never a shell string"}, {"threat": "command injection via /api/exec", "mitigation": "fixed dispatch table, arguments passed as data, no subprocess with shell=True anywhere"}, {"threat": "a hostile repository crashing the parser", "mitigation": "per-file try/except, byte reads with replacement decoding, no eval of repository content"}, {"threat": "the viewer exposed beyond localhost", "mitigation": "bind address hardcoded to 127.0.0.1; there is no flag to widen it"}, {"threat": "source code leaving the machine", "mitigation": "no telemetry, no model calls, no outbound HTTP in the analysis path"}]}, "s9_observability": {"stack": "Counts printed on every index, error counts carried inside the index itself, and the viewer status line. No metrics backend, because the operator and the user are the same person watching one terminal.", "slos": [{"slo": "index a 400-file repo", "target": "< 30 s", "measured_by": "20.3 s measured on wispy, printed each run"}, {"slo": "answer a structural query", "target": "< 200 ms", "measured_by": "88 ms for repo map, 180 ms for ontology"}, {"slo": "viewer frame rate", "target": "60 fps at 3,030 nodes", "measured_by": "62 fps measured in the audit harness"}, {"slo": "resolution honesty", "target": "unresolved and ambiguous counts always reported", "measured_by": "85 unresolved imports, 104 ambiguous calls on wispy"}], "alerting": "None. A failure is visible in the same terminal that started the run.", "dashboards": "The viewer is the dashboard: chips carry node, edge and cluster counts, and the console runs stats on demand."}, "s10_tradeoffs": [{"decision": "tree-sitter over an LSP or SCIP indexer", "rejected": ["language servers per language", "SCIP indexers", "regex parsing"], "why": "one dependency covers six languages with no per-project setup, no compiler and no project configuration; SCIP is more accurate but must analyse a whole project to answer anything and re-runs entirely for one changed file", "reversal_cost": "medium: parse.py is the only module that would change, the graph shape stays"}, {"decision": "name-based call resolution instead of type resolution", "rejected": ["full type inference", "LSP go-to-definition per call site"], "why": "type resolution costs a compiler per language for a precision the ranking does not need; ambiguity is measured and reported rather than hidden", "reversal_cost": "low: call edges are one pass, and the count already exposes the error"}, {"decision": "NetworkX in memory over an embedded graph database", "rejected": ["Kuzu", "SQLite with recursive CTEs", "Neo4j"], "why": "PageRank, Louvain, simple_cycles and descendants are single calls with no query language in between; peak memory measured at 9.8 MB for 3,452 nodes, so the ceiling is far away", "reversal_cost": "high above rung 3: analysis code assumes the whole graph is resident"}, {"decision": "JSON index over a binary format", "rejected": ["pickle", "SQLite", "protobuf"], "why": "2.09 MB is cheap, and a diffable, greppable index means a human can check what the tool believes without running it", "reversal_cost": "low: one save and one load function"}, {"decision": "canvas viewer with no framework", "rejected": ["D3", "Cytoscape", "React"], "why": "the page must open from a file:// URL with no build step and no CDN, and hand-written physics holds 62 fps at 3,030 nodes", "reversal_cost": "medium: view.py is self-contained but large"}, {"decision": "roles inferred from evidence rather than configured", "rejected": ["hardcoded path lists", "asking the user to label modules"], "why": "a generator must work on a repo it has never seen; path vocabulary plus dependency direction plus test markers give a role with a confidence score, and unknowns stay 'component' at 0 rather than being forced", "reversal_cost": "low: codegraph.rules.json already overrides the vocabulary"}, {"decision": "no daemon, no persistent service", "rejected": ["background indexer", "language-server style long-running process"], "why": "every surface can load a 2 MB file in milliseconds, so a daemon would add lifecycle bugs to buy nothing", "reversal_cost": "low: the watcher already proves the incremental path if it is ever needed"}], "s11_verify": {"nfr_map": [{"nfr": "index < 30 s for 400 files", "satisfied_by": "single-pass tree-sitter parse with a skip-list; 20.3 s measured (\u00a72, \u00a74)"}, {"nfr": "query < 200 ms", "satisfied_by": "whole graph resident in memory, no query language; 88 ms repo map, 180 ms ontology (\u00a72, \u00a76)"}, {"nfr": "60 fps at 3,000 nodes", "satisfied_by": "canvas rendering plus physics that stops once settled; 62 fps measured (\u00a77, \u00a79)"}, {"nfr": "< 250 MB peak", "satisfied_by": "9.8 MB measured; document-shaped nodes with no source text retained (\u00a72)"}, {"nfr": "map under 2,000 tokens", "satisfied_by": "one budget enforcer used by every surface; 1,948 tokens measured (\u00a74)"}, {"nfr": "correctness honesty", "satisfied_by": "unresolved_imports, external_imports and ambiguous_calls carried in the index and printed on every build (\u00a76)"}, {"nfr": "portability", "satisfied_by": "three dependencies, no service, no database, JSON on disk (\u00a76, \u00a710)"}], "readiness": [{"concern": "authentication", "answer": "N/A: single user, loopback and stdio only (\u00a78)"}, {"concern": "rate limiting", "answer": "N/A: one caller (\u00a78)"}, {"concern": "input sanitation", "answer": "\u00a78 path joined under root, fixed command allowlist, no shell"}, {"concern": "secret management", "answer": "N/A: the tool handles no secrets and makes no outbound calls (\u00a78)"}, {"concern": "monitoring", "answer": "\u00a79 counts on every run, viewer chips, error counts inside the index"}, {"concern": "backups", "answer": "N/A: derived data, rebuilds in 20 s (\u00a76)"}, {"concern": "caching", "answer": "N/A: the slow half is parsing, so caching the fast half buys nothing (\u00a77)"}, {"concern": "fault tolerance", "answer": "\u00a77 per-file parse isolation, watcher keeps the last good graph"}, {"concern": "ddos-defense", "answer": "N/A: no public listener (\u00a78)"}, {"concern": "automated testing", "answer": "OPEN: verification is currently a manual audit harness. This is the honest gap."}, {"concern": "data modelling", "answer": "\u00a76 additive index shape; node_list and edge_list were added without breaking old readers"}, {"concern": "stress testing", "answer": "PARTIAL: measured on one 422-file repo; behaviour above 2,000 files is projected, not tested (\u00a77)"}]}}, "capacity": [{"metric": "index, cold", "value": "20.3 s", "how": "422 files, 6 languages, single pass, no daemon"}, {"metric": "peak memory", "value": "9.8 MB", "how": "tracemalloc during build of 3,452 nodes"}, {"metric": "index on disk", "value": "2.09 MB", "how": "CODEGRAPH.json, the only persistence"}, {"metric": "graph size", "value": "3,452 nodes / 4,689 edges", "how": "422 files + 3,030 symbols, 773 imports + 3,916 calls"}, {"metric": "PageRank", "value": "3.55 s", "how": "reversed graph, weighted, alpha 0.85"}, {"metric": "Louvain clusters", "value": "0.045 s", "how": "undirected projection of the file graph"}, {"metric": "repo map", "value": "0.088 s / 1,948 tokens", "how": "ranked overview inside a 2,000-token budget"}, {"metric": "ontology build", "value": "0.18 s", "how": "3,588 entities, 9,063 relations with provenance"}, {"metric": "resolution error", "value": "85 unresolved / 104 ambiguous", "how": "of 773 in-repo imports and 3,916 calls, reported not hidden"}, {"metric": "read:write", "value": "200:1", "how": "one index feeds hundreds of queries; drives the \u00a76 store choice"}], "pillars": [["Foundations", "\u00a71 \u00a72 \u00a73"], ["API", "\u00a75"], ["Databases", "\u00a76"], ["Scaling", "\u00a77"], ["Security", "\u00a78"], ["Observability", "\u00a79"]], "colors": {"client": "#7fa8b8", "edge": "#b98bc9", "api": "#7fa8b8", "services": "#b98bc9", "data": "#8a8779", "cross": "#d9a55a", "external": "#d9a55a"}}, design = D.design;
+const el = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; };
+const rows = (arr, cols) => (arr || []).map(r => "<tr>" + cols.map(c =>
+  "<td>" + (Array.isArray(r[c]) ? r[c].map(v => '<span class="tag">' + v + "</span>").join("") : (r[c] ?? "")) + "</td>").join("") + "</tr>").join("");
+const table = (heads, arr, cols) =>
+  '<table><thead><tr>' + heads.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
+  rows(arr, cols) + "</tbody></table>";
+const list = (arr) => "<ul>" + (arr || []).map(i => "<li>" + i + "</li>").join("") + "</ul>";
+
+document.getElementById("title").textContent = design.meta.title;
+document.getElementById("meta").textContent =
+  `${design.meta.status} · created ${design.meta.created} · ${design.meta.framework}`;
+document.getElementById("principle").textContent = design.meta.core_principle;
+
+const S = [];
+S.push(["s0", "§0 method map",
+  table(["pillar", "answered in"], D.pillars.map(p => ({ p: p[0], w: p[1] })), ["p", "w"])]);
+
+const c = design.s1_clarify || {};
+S.push(["s1", "§1 clarify",
+  "<h3>functional</h3>" + list(c.functional) +
+  "<h3>non-functional</h3>" + table(["NFR", "target"], c.non_functional, ["nfr", "target"]) +
+  "<h3>surfaces and actors</h3>" +
+  table(["surface", "domain", "stack", "actor", "auth"], c.surfaces,
+        ["surface", "domain", "stack", "actor", "auth"]) +
+  "<h3>out of scope</h3>" + list(c.out_of_scope)]);
+
+S.push(["s2", "§2 estimate",
+  D.capacity.map(m => `<div class="num"><b>${m.value}</b>${m.metric}<br><span>${m.how}</span></div>`).join("") +
+  (design.s2_estimate.notes ? `<div class="prose" style="margin-top:8px">${design.s2_estimate.notes}</div>` : "")]);
+
+const a = design.s3_architect || {};
+S.push(["s3", "§3 architect",
+  '<div id="board"><svg class="wires" id="wires"></svg><div class="lanes" id="lanes"></div></div>' +
+  '<div class="legend"><span><i class="sw"></i> sync</span><span><i class="sw async"></i> async</span>' +
+  "<span>hover a box to trace its edges</span></div>" +
+  "<h3>request traced end to end</h3>" + `<div class="prose">${a.request_trace || ""}</div>`]);
+
+const d4 = design.s4_detail || {};
+S.push(["s4", "§4 detail",
+  "<h3>edge</h3>" + table(["concern", "choice", "note"], d4.edge, ["concern", "choice", "note"]) +
+  "<h3>done once at the gateway</h3>" + list(d4.gateway_once) +
+  "<h3>services</h3>" + table(["service", "role", "protocol", "scale driver"], d4.services,
+                              ["service", "role", "protocol", "scale_driver"]) +
+  "<h3>single points of failure</h3>" + table(["layer", "risk", "mitigation"], d4.spof,
+                                              ["layer", "risk", "mitigation"])]);
+
+const api = design.s5_api || {};
+S.push(["s5", "§5 api",
+  `<div class="prose"><b>${api.style || ""}</b><br>${api.why || ""}</div>` +
+  table(["setting", "value"], [
+    { k: "versioning", v: api.versioning }, { k: "pagination", v: api.pagination },
+    { k: "error envelope", v: api.error_envelope }], ["k", "v"]) +
+  "<h3>auth per endpoint class</h3>" +
+  table(["class", "auth", "notes"], api.auth_per_class, ["endpoint_class", "auth", "notes"])]);
+
+const d6 = design.s6_data || {};
+S.push(["s6", "§6 data",
+  table(["shape", "store", "why"], d6.stores, ["shape", "store", "why"]) +
+  `<div class="prose">${d6.consistency || ""}</div>` +
+  "<h3>core tables</h3>" +
+  table(["table", "fields", "indexes", "written by", "read by"], d6.tables,
+        ["table", "fields", "indexes", "written_by", "read_by"]) +
+  table(["policy", "value"], [{ k: "retention", v: d6.retention }, { k: "backups", v: d6.backups }], ["k", "v"])]);
+
+const d7 = design.s7_scale || {};
+S.push(["s7", "§7 scale",
+  `<div class="prose">current rung: <b>${d7.current_rung || ""}</b></div>` +
+  table(["users", "approach"], d7.ladder, ["users", "approach"]) +
+  table(["concern", "decision"], [
+    { k: "cache", v: d7.cache }, { k: "load handling", v: d7.load_handling },
+    { k: "fault tolerance", v: d7.fault_tolerance }, { k: "disaster recovery", v: d7.dr }], ["k", "v"])]);
+
+const d8 = design.s8_security || {};
+S.push(["s8", "§8 security",
+  table(["control", "decision"], [
+    { k: "authn", v: d8.authn }, { k: "authz", v: d8.authz }, { k: "rate limits", v: d8.rate_limits },
+    { k: "input validation", v: d8.input_validation }, { k: "secrets", v: d8.secrets }], ["k", "v"]) +
+  "<h3>top threats</h3>" + table(["threat", "mitigation"], d8.threats, ["threat", "mitigation"])]);
+
+const d9 = design.s9_observability || {};
+S.push(["s9", "§9 observability",
+  `<div class="prose">${d9.stack || ""}</div>` +
+  table(["SLO", "target", "measured by"], d9.slos, ["slo", "target", "measured_by"]) +
+  table(["practice", "decision"], [{ k: "alerting", v: d9.alerting }, { k: "dashboards", v: d9.dashboards }], ["k", "v"])]);
+
+S.push(["s10", "§10 trade-offs",
+  table(["decision", "rejected", "why", "reversal cost"], design.s10_tradeoffs,
+        ["decision", "rejected", "why", "reversal_cost"])]);
+
+const v = design.s11_verify || {};
+S.push(["s11", "§11 verify",
+  "<h3>every NFR maps to a decision</h3>" +
+  table(["NFR", "satisfied by"], v.nfr_map, ["nfr", "satisfied_by"]) +
+  "<h3>production-readiness walk</h3>" +
+  table(["concern", "answer"], v.readiness, ["concern", "answer"])]);
+
+const host = document.getElementById("sections"), nav = document.getElementById("nav");
+S.forEach(([id, heading, html]) => {
+  host.appendChild(el(`<section id="${id}"><h2>${heading}</h2>${html}</section>`));
+  nav.appendChild(el(`<a href="#${id}">${heading.split(" ")[0]}</a>`));
+});
+document.querySelectorAll("#s11 td").forEach(td => {
+  if (td.textContent.startsWith("N/A")) td.classList.add("na");
+});
+
+const lanesEl = document.getElementById("lanes");
+(a.lanes || []).forEach(lane => {
+  lanesEl.appendChild(el('<div class="lane"><div class="lane-head"><span style="width:9px;height:9px;' +
+    'border-radius:3px;background:' + (D.colors[lane.id] || "#8a8779") + '"></span>' + lane.label +
+    '</div><div class="lane-body" id="lane-' + lane.id + '"></div></div>'));
+});
+(a.nodes || []).forEach(node => {
+  const body = document.getElementById("lane-" + node.lane);
+  if (!body) return;
+  const box = el(`<div class="node" id="node-${node.id}"><div class="label">${node.label}</div>` +
+                 (node.note ? `<div class="note">${node.note}</div>` : "") + "</div>");
+  box.onmouseenter = () => highlight(node.id);
+  box.onmouseleave = () => highlight(null);
+  body.appendChild(box);
+});
+
+const wires = document.getElementById("wires");
+function draw(focus) {
+  const board = document.getElementById("board").getBoundingClientRect();
+  wires.setAttribute("viewBox", `0 0 ${board.width} ${board.height}`);
+  wires.innerHTML = `<defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7fa8b8"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d97757"/></marker></defs>`;
+  (a.edges || []).forEach(edge => {
+    const from = document.getElementById("node-" + edge.from);
+    const to = document.getElementById("node-" + edge.to);
+    if (!from || !to) return;
+    const p = from.getBoundingClientRect(), q = to.getBoundingClientRect();
+    const x1 = p.right - board.left, y1 = p.top + p.height / 2 - board.top;
+    const x2 = q.left - board.left, y2 = q.top + q.height / 2 - board.top;
+    const mid = x1 + (x2 - x1) / 2;
+    const lit = focus && (edge.from === focus || edge.to === focus);
+    const async = edge.kind === "async";
+    const colour = lit ? "#d97757" : (async ? "rgba(217,165,90,.45)" : "rgba(127,168,184,.4)");
+    wires.insertAdjacentHTML("beforeend",
+      `<path d="M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}" fill="none" stroke="${colour}"
+        stroke-width="${lit ? 2.2 : 1.4}" ${async ? 'stroke-dasharray="5 4"' : ""}
+        marker-end="url(#${lit ? "b" : "a"})"/>` +
+      (edge.label ? `<text x="${mid}" y="${(y1 + y2) / 2 - 6}" fill="${lit ? "#e8e6de" : "#6f6c63"}"
+        font-size="10" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">${edge.label}</text>` : ""));
+  });
+}
+function highlight(id) {
+  document.querySelectorAll(".node").forEach(n => n.classList.toggle("hot", id && n.id === "node-" + id));
+  draw(id);
+}
+addEventListener("resize", () => draw(null));
+setTimeout(() => draw(null), 80);
+</script></body></html>

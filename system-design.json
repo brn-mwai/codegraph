@@ -1,0 +1,260 @@
+{
+  "meta": {
+    "title": "codegraph",
+    "status": "canonical",
+    "created": "2026-07-25",
+    "framework": "7-step + 5 pillars + observability",
+    "core_principle": "One index, many surfaces. Parse once, answer structurally, never re-read files to guess."
+  },
+  "s1_clarify": {
+    "functional": [
+      "Index a repository into files, symbols, imports and calls across 6 languages",
+      "Answer where a symbol is defined and everywhere it is referenced",
+      "Answer what breaks if a file or symbol changes, before it is changed",
+      "Type the repository into an ontology with architectural roles inferred from evidence",
+      "Return a structural overview that fits inside a stated token budget",
+      "Rank the next move by payoff over effort and name the files it touches",
+      "Render the same graph as nine views and open any node in the editor",
+      "Serve all of the above to an LLM over MCP without the agent reading files"
+    ],
+    "non_functional": [
+      { "nfr": "index latency", "target": "< 30 s for a 400-file repo, single pass, no daemon" },
+      { "nfr": "query latency", "target": "< 200 ms for map, symbol, impact, def and refs" },
+      { "nfr": "viewer frame rate", "target": "60 fps at 3,000 nodes on integrated graphics" },
+      { "nfr": "memory ceiling", "target": "< 250 MB peak for a 400-file repo" },
+      { "nfr": "context economy", "target": "a repo map costs under 2,000 tokens" },
+      { "nfr": "correctness honesty", "target": "every lossy resolution reports its own error count" },
+      { "nfr": "portability", "target": "Python 3.10+, three dependencies, no service, no database" }
+    ],
+    "surfaces": [
+      { "surface": "CLI", "domain": "local shell", "stack": "argparse", "actor": "developer", "auth": "OS user" },
+      { "surface": "MCP server", "domain": "stdio", "stack": "FastMCP", "actor": "Claude / Zed agent", "auth": "process boundary" },
+      { "surface": "viewer", "domain": "127.0.0.1:7777", "stack": "http.server + canvas", "actor": "developer", "auth": "loopback only" },
+      { "surface": "TUI", "domain": "terminal", "stack": "ANSI", "actor": "developer", "auth": "OS user" }
+    ],
+    "out_of_scope": [
+      "cross-repository graphs",
+      "type-accurate call resolution (that is SCIP or an LSP indexer's job)",
+      "authenticated multi-user access",
+      "persistent server or hosted service",
+      "languages beyond py, js, jsx, mjs, cjs, ts, tsx, go, rs"
+    ]
+  },
+  "s2_estimate": {
+    "metrics": [
+      { "metric": "index, cold", "value": "20.3 s", "how": "422 files, 6 languages, single pass, no daemon" },
+      { "metric": "peak memory", "value": "9.8 MB", "how": "tracemalloc during build of 3,452 nodes" },
+      { "metric": "index on disk", "value": "2.09 MB", "how": "CODEGRAPH.json, the only persistence" },
+      { "metric": "graph size", "value": "3,452 nodes / 4,689 edges", "how": "422 files + 3,030 symbols, 773 imports + 3,916 calls" },
+      { "metric": "PageRank", "value": "3.55 s", "how": "reversed graph, weighted, alpha 0.85" },
+      { "metric": "Louvain clusters", "value": "0.045 s", "how": "undirected projection of the file graph" },
+      { "metric": "repo map", "value": "0.088 s / 1,948 tokens", "how": "ranked overview inside a 2,000-token budget" },
+      { "metric": "ontology build", "value": "0.18 s", "how": "3,588 entities, 9,063 relations with provenance" },
+      { "metric": "resolution error", "value": "85 unresolved / 104 ambiguous", "how": "of 773 in-repo imports and 3,916 calls, reported not hidden" },
+      { "metric": "read:write", "value": "200:1", "how": "one index feeds hundreds of queries; drives the §6 store choice" }
+    ],
+    "notes": "Capacity here is about the repository, not about users: this is a single-developer tool with no service. Every figure above is measured on wispy (422 files) rather than projected. The one number that matters for design is the ratio: parsing costs 20 s once, every answer after that costs under 200 ms, which is why the index is a file and not a database."
+  },
+  "s3_architect": {
+    "lanes": [
+      { "id": "client", "label": "Sources" },
+      { "id": "edge", "label": "Parse" },
+      { "id": "services", "label": "Graph + analysis" },
+      { "id": "data", "label": "Index" },
+      { "id": "cross", "label": "Surfaces" }
+    ],
+    "nodes": [
+      { "id": "repo", "lane": "client", "label": "Repository", "note": "6 languages, skip-list dirs" },
+      { "id": "ts", "lane": "edge", "label": "tree-sitter", "note": "per-pattern compile, grammar-tolerant" },
+      { "id": "resolve", "lane": "edge", "label": "Import resolver", "note": "relative, index, tsconfig paths" },
+      { "id": "graph", "lane": "services", "label": "CodeGraph", "note": "NetworkX DiGraph, files + symbols" },
+      { "id": "analyse", "lane": "services", "label": "Analysis", "note": "PageRank, Louvain, cycles, churn" },
+      { "id": "onto", "lane": "services", "label": "Ontology", "note": "typed entities, inferred roles" },
+      { "id": "json", "lane": "data", "label": "CODEGRAPH.json", "note": "2.09 MB, the only persistence" },
+      { "id": "watch", "lane": "data", "label": "Watcher", "note": "mtime poll, 2 s, debounced" },
+      { "id": "cli", "lane": "cross", "label": "CLI", "note": "14 commands" },
+      { "id": "mcp", "lane": "cross", "label": "MCP server", "note": "14 tools over stdio" },
+      { "id": "view", "lane": "cross", "label": "Viewer", "note": "9 views, SSE live reload" },
+      { "id": "tui", "lane": "cross", "label": "TUI", "note": "5 views in the terminal" }
+    ],
+    "edges": [
+      { "from": "repo", "to": "ts", "label": "discover" },
+      { "from": "ts", "to": "resolve", "label": "facts" },
+      { "from": "resolve", "to": "graph", "label": "edges" },
+      { "from": "graph", "to": "analyse", "label": "" },
+      { "from": "graph", "to": "onto", "label": "" },
+      { "from": "graph", "to": "json", "label": "save" },
+      { "from": "json", "to": "cli", "label": "load" },
+      { "from": "json", "to": "mcp", "label": "load" },
+      { "from": "json", "to": "view", "label": "load" },
+      { "from": "json", "to": "tui", "label": "load" },
+      { "from": "watch", "to": "graph", "label": "rebuild", "kind": "async" },
+      { "from": "watch", "to": "view", "label": "SSE", "kind": "async" }
+    ],
+    "request_trace": "An agent calls the MCP tool impact('src/core/agent.ts'). The server loads CODEGRAPH.json once and keeps it in memory. The target resolves to a node; if it is not an exact id, a ranked symbol search picks the best match. The graph is reversed and networkx.descendants walks every incoming calls and imports edge, giving 21 direct and 24 transitive dependents. Those are grouped by owning file and rendered into a text block trimmed to a 1,200-token budget, then returned as the tool result. No source file is read, and no model call is made anywhere in the path."
+  },
+  "s4_detail": {
+    "edge": [
+      { "concern": "file discovery", "choice": "rglob with a skip-list", "note": "node_modules, dist, .venv, target, _generated" },
+      { "concern": "grammar loading", "choice": "tree-sitter-language-pack", "note": "306 grammars available, 6 wired" },
+      { "concern": "query compilation", "choice": "pattern by pattern", "note": "a grammar that rejects one pattern loses that pattern, not the run" },
+      { "concern": "encoding", "choice": "bytes then utf-8 replace", "note": "never crashes on a mixed-encoding repo" }
+    ],
+    "gateway_once": [
+      "path normalisation to forward slashes happens at parse time, so every later layer compares strings safely",
+      "external packages are classified once at resolve time and never counted as failures",
+      "match-level capture grouping pairs a definition with its own name, fixing a whole class of mispairing",
+      "token budgets are applied in one place (context._fit), so every surface truncates identically"
+    ],
+    "services": [
+      { "service": "parse", "role": "source to facts", "protocol": "in-process", "scale_driver": "file count x file size" },
+      { "service": "graph", "role": "facts to nodes and edges", "protocol": "in-process", "scale_driver": "symbol count" },
+      { "service": "analyse", "role": "importance and structure", "protocol": "in-process", "scale_driver": "edge count, PageRank dominates" },
+      { "service": "context", "role": "graph to token-budgeted text", "protocol": "in-process", "scale_driver": "requested budget" },
+      { "service": "viewer", "role": "HTTP + SSE", "protocol": "HTTP/1.1 loopback", "scale_driver": "open browser tabs" }
+    ],
+    "spof": [
+      { "layer": "CODEGRAPH.json", "risk": "stale or missing index gives confidently wrong answers", "mitigation": "watcher rebuilds on change; reindex tool exposed to the agent; counts printed on every build" },
+      { "layer": "tree-sitter grammars", "risk": "a grammar upgrade changes node names and breaks queries", "mitigation": "per-pattern compilation degrades to fewer patterns instead of failing" },
+      { "layer": "name-based call resolution", "risk": "same-named methods merge into one node", "mitigation": "ambiguous_calls counted and reported, 104 of 3,916 on wispy" },
+      { "layer": "viewer process", "risk": "dies and the page goes stale", "mitigation": "page shows a lost-connection status rather than pretending to be live" }
+    ]
+  },
+  "s5_api": {
+    "style": "MCP over stdio for agents, argparse CLI for humans, loopback HTTP for the viewer",
+    "why": "the agent is the primary consumer and MCP is the cheapest way to hand it structure instead of text; the CLI shares the same functions so there is one behaviour, not two",
+    "versioning": "none. The index carries both a count summary and full node and edge lists, so a new consumer reads what it needs and old readers keep working.",
+    "pagination": "token budgets rather than pages: every text answer states its budget and appends a truncation marker",
+    "auth_per_class": [
+      { "endpoint_class": "MCP tools", "auth": "process boundary", "notes": "the client spawns the server; no network listener" },
+      { "endpoint_class": "viewer GET /", "auth": "loopback bind", "notes": "127.0.0.1 only, never 0.0.0.0" },
+      { "endpoint_class": "viewer /open", "auth": "loopback bind", "notes": "launches the editor, path joined under the repo root" },
+      { "endpoint_class": "viewer /api/exec", "auth": "loopback bind", "notes": "fixed command allowlist, no shell" }
+    ],
+    "error_envelope": "CLI prints a plain sentence and exits non-zero. MCP tools return a string starting with the problem. The viewer returns { ok: false, error } as JSON with a matching HTTP status."
+  },
+  "s6_data": {
+    "stores": [
+      { "shape": "graph", "store": "NetworkX DiGraph in memory", "why": "PageRank, Louvain, cycles and reachability are one call each; a database would add a query language between the question and the answer" },
+      { "shape": "index", "store": "CODEGRAPH.json on disk", "why": "human-readable, diffable, greppable, and portable between the CLI, MCP server, viewer and TUI without a running service" },
+      { "shape": "ontology", "store": "CODEGRAPH-ONTOLOGY.json", "why": "typed entities and relations with provenance, generated on demand rather than stored twice" }
+    ],
+    "consistency": "The index is a snapshot, not a live view. Every surface loads it once and holds it; the watcher rebuilds and bumps a version. Staleness is visible rather than silent: the viewer shows the reindex time and the MCP server exposes reindex as a tool.",
+    "tables": [
+      { "table": "nodes[file]", "fields": "id, type, language, lines", "indexes": "id", "written_by": "graph._build", "read_by": "every surface" },
+      { "table": "nodes[symbol]", "fields": "id, kind, name, file, line, end_line, signature", "indexes": "id, by name at query time", "written_by": "graph._build", "read_by": "def, refs, symbol, hotspots" },
+      { "table": "edges[imports]", "fields": "from, to", "indexes": "adjacency", "written_by": "resolver", "read_by": "impact, cycles, layers, flow" },
+      { "table": "edges[calls]", "fields": "from, to, weight", "indexes": "adjacency", "written_by": "call resolution", "read_by": "PageRank, hotspots, symbol context" },
+      { "table": "counts", "fields": "files, symbols, imports, calls, unresolved_imports, external_imports, ambiguous_calls", "indexes": "n/a", "written_by": "to_dict", "read_by": "every report, so error size stays visible" }
+    ],
+    "retention": "One index per repository at its root, overwritten on rebuild. No history, because git already has it.",
+    "backups": "None by design. The index is derived data and rebuilds in 20 s. Backing up derived data would be storing a fact twice."
+  },
+  "s7_scale": {
+    "current_rung": "rung 2: single process, whole graph in memory, full reparse on change",
+    "ladder": [
+      { "users": "< 100 files", "approach": "parse on every command, no index file needed" },
+      { "users": "100-2,000 files", "approach": "current design: index once, load into memory, poll mtimes" },
+      { "users": "2,000-20,000 files", "approach": "incremental reparse of changed files only, cache PageRank between runs" },
+      { "users": "> 20,000 files", "approach": "move the store to an embedded graph database, stream queries instead of loading the whole graph" }
+    ],
+    "cache": "None. Measured cost on a 422-file repo is 20 s to index and 88 ms to answer, so a cache would optimise the fast half of a system whose slow half is parsing.",
+    "load_handling": "Single user, so there is no admission control. The viewer stops running physics once the layout settles (average velocity below 0.05 for 45 frames), which is the only backpressure the system needs.",
+    "fault_tolerance": "Every parse failure is caught per file and skipped, so one unreadable file cannot fail a run. The watcher swallows rebuild exceptions and keeps the previous graph rather than serving nothing.",
+    "dr": "RPO and RTO are both 20 seconds, the time to rebuild from source. This is the one system where losing the entire datastore is not an incident."
+  },
+  "s8_security": {
+    "authn": "None, and deliberately: the MCP server is spawned by its client and the viewer binds to loopback only. Adding auth to a single-user local tool would be theatre.",
+    "authz": "Filesystem permissions of the invoking user. The tool reads what that user can read.",
+    "rate_limits": "None. There is one caller.",
+    "input_validation": "Paths from the viewer are joined under the repository root and resolved before use. The console dispatches on a fixed command allowlist and never passes a string to a shell.",
+    "secrets": "None handled. The tool never reads .env files, never sends source anywhere, and makes no network calls except the editor launch.",
+    "threats": [
+      { "threat": "path traversal via /open?path=../../etc", "mitigation": "path joined to the repo root and resolved; the editor is launched with an argv list, never a shell string" },
+      { "threat": "command injection via /api/exec", "mitigation": "fixed dispatch table, arguments passed as data, no subprocess with shell=True anywhere" },
+      { "threat": "a hostile repository crashing the parser", "mitigation": "per-file try/except, byte reads with replacement decoding, no eval of repository content" },
+      { "threat": "the viewer exposed beyond localhost", "mitigation": "bind address hardcoded to 127.0.0.1; there is no flag to widen it" },
+      { "threat": "source code leaving the machine", "mitigation": "no telemetry, no model calls, no outbound HTTP in the analysis path" }
+    ]
+  },
+  "s9_observability": {
+    "stack": "Counts printed on every index, error counts carried inside the index itself, and the viewer status line. No metrics backend, because the operator and the user are the same person watching one terminal.",
+    "slos": [
+      { "slo": "index a 400-file repo", "target": "< 30 s", "measured_by": "20.3 s measured on wispy, printed each run" },
+      { "slo": "answer a structural query", "target": "< 200 ms", "measured_by": "88 ms for repo map, 180 ms for ontology" },
+      { "slo": "viewer frame rate", "target": "60 fps at 3,030 nodes", "measured_by": "62 fps measured in the audit harness" },
+      { "slo": "resolution honesty", "target": "unresolved and ambiguous counts always reported", "measured_by": "85 unresolved imports, 104 ambiguous calls on wispy" }
+    ],
+    "alerting": "None. A failure is visible in the same terminal that started the run.",
+    "dashboards": "The viewer is the dashboard: chips carry node, edge and cluster counts, and the console runs stats on demand."
+  },
+  "s10_tradeoffs": [
+    {
+      "decision": "tree-sitter over an LSP or SCIP indexer",
+      "rejected": ["language servers per language", "SCIP indexers", "regex parsing"],
+      "why": "one dependency covers six languages with no per-project setup, no compiler and no project configuration; SCIP is more accurate but must analyse a whole project to answer anything and re-runs entirely for one changed file",
+      "reversal_cost": "medium: parse.py is the only module that would change, the graph shape stays"
+    },
+    {
+      "decision": "name-based call resolution instead of type resolution",
+      "rejected": ["full type inference", "LSP go-to-definition per call site"],
+      "why": "type resolution costs a compiler per language for a precision the ranking does not need; ambiguity is measured and reported rather than hidden",
+      "reversal_cost": "low: call edges are one pass, and the count already exposes the error"
+    },
+    {
+      "decision": "NetworkX in memory over an embedded graph database",
+      "rejected": ["Kuzu", "SQLite with recursive CTEs", "Neo4j"],
+      "why": "PageRank, Louvain, simple_cycles and descendants are single calls with no query language in between; peak memory measured at 9.8 MB for 3,452 nodes, so the ceiling is far away",
+      "reversal_cost": "high above rung 3: analysis code assumes the whole graph is resident"
+    },
+    {
+      "decision": "JSON index over a binary format",
+      "rejected": ["pickle", "SQLite", "protobuf"],
+      "why": "2.09 MB is cheap, and a diffable, greppable index means a human can check what the tool believes without running it",
+      "reversal_cost": "low: one save and one load function"
+    },
+    {
+      "decision": "canvas viewer with no framework",
+      "rejected": ["D3", "Cytoscape", "React"],
+      "why": "the page must open from a file:// URL with no build step and no CDN, and hand-written physics holds 62 fps at 3,030 nodes",
+      "reversal_cost": "medium: view.py is self-contained but large"
+    },
+    {
+      "decision": "roles inferred from evidence rather than configured",
+      "rejected": ["hardcoded path lists", "asking the user to label modules"],
+      "why": "a generator must work on a repo it has never seen; path vocabulary plus dependency direction plus test markers give a role with a confidence score, and unknowns stay 'component' at 0 rather than being forced",
+      "reversal_cost": "low: codegraph.rules.json already overrides the vocabulary"
+    },
+    {
+      "decision": "no daemon, no persistent service",
+      "rejected": ["background indexer", "language-server style long-running process"],
+      "why": "every surface can load a 2 MB file in milliseconds, so a daemon would add lifecycle bugs to buy nothing",
+      "reversal_cost": "low: the watcher already proves the incremental path if it is ever needed"
+    }
+  ],
+  "s11_verify": {
+    "nfr_map": [
+      { "nfr": "index < 30 s for 400 files", "satisfied_by": "single-pass tree-sitter parse with a skip-list; 20.3 s measured (§2, §4)" },
+      { "nfr": "query < 200 ms", "satisfied_by": "whole graph resident in memory, no query language; 88 ms repo map, 180 ms ontology (§2, §6)" },
+      { "nfr": "60 fps at 3,000 nodes", "satisfied_by": "canvas rendering plus physics that stops once settled; 62 fps measured (§7, §9)" },
+      { "nfr": "< 250 MB peak", "satisfied_by": "9.8 MB measured; document-shaped nodes with no source text retained (§2)" },
+      { "nfr": "map under 2,000 tokens", "satisfied_by": "one budget enforcer used by every surface; 1,948 tokens measured (§4)" },
+      { "nfr": "correctness honesty", "satisfied_by": "unresolved_imports, external_imports and ambiguous_calls carried in the index and printed on every build (§6)" },
+      { "nfr": "portability", "satisfied_by": "three dependencies, no service, no database, JSON on disk (§6, §10)" }
+    ],
+    "readiness": [
+      { "concern": "authentication", "answer": "N/A: single user, loopback and stdio only (§8)" },
+      { "concern": "rate limiting", "answer": "N/A: one caller (§8)" },
+      { "concern": "input sanitation", "answer": "§8 path joined under root, fixed command allowlist, no shell" },
+      { "concern": "secret management", "answer": "N/A: the tool handles no secrets and makes no outbound calls (§8)" },
+      { "concern": "monitoring", "answer": "§9 counts on every run, viewer chips, error counts inside the index" },
+      { "concern": "backups", "answer": "N/A: derived data, rebuilds in 20 s (§6)" },
+      { "concern": "caching", "answer": "N/A: the slow half is parsing, so caching the fast half buys nothing (§7)" },
+      { "concern": "fault tolerance", "answer": "§7 per-file parse isolation, watcher keeps the last good graph" },
+      { "concern": "ddos-defense", "answer": "N/A: no public listener (§8)" },
+      { "concern": "automated testing", "answer": "OPEN: verification is currently a manual audit harness. This is the honest gap." },
+      { "concern": "data modelling", "answer": "§6 additive index shape; node_list and edge_list were added without breaking old readers" },
+      { "concern": "stress testing", "answer": "PARTIAL: measured on one 422-file repo; behaviour above 2,000 files is projected, not tested (§7)" }
+    ]
+  }
+}
