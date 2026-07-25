@@ -1,10 +1,22 @@
-# codegraph
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="codegraph" width="360">
+  </picture>
+</p>
 
+<p align="center">
 A code graph an LLM can actually use. Parses a repo with tree-sitter, types it into an
 ontology, and answers the questions that come up while working: where is this defined, who
 uses it, what breaks if I change it, how is this system wired, what should I do next.
+</p>
 
-No embeddings, no vector database, no API calls. One JSON index and a few graph algorithms.
+<p align="center"><b>No embeddings. No vector database. No API calls.</b><br>
+One JSON index and a few graph algorithms.</p>
+
+## Start in the terminal
+
+![codegraph in the terminal](demo/terminal.gif)
 
 ```bash
 export PYTHONPATH=/path/to/codegraph
@@ -13,6 +25,13 @@ python -m codegraph.cli --repo <repo> ontology
 python -m codegraph.cli --repo <repo> advise
 python -m codegraph.cli --repo <repo> view --serve
 ```
+
+## Then look at it
+
+![the codegraph viewer](demo/viewer.gif)
+
+Nine views over the same graph, each on its own number key. Double-click any node to open that
+file in your editor at the right line. `~` opens a console with the same commands as the CLI.
 
 ## What it builds
 

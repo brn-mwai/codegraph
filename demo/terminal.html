@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>codegraph terminal</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #08080a; display: flex; align-items: center; justify-content: center;
+         height: 100vh; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  #term { width: 960px; height: 560px; background: #1f1e1d; border-radius: 10px; overflow: hidden;
+          display: flex; flex-direction: column; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
+  .bar { height: 32px; background: #262624; display: flex; align-items: center; gap: 8px; padding: 0 12px; flex: none; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .r { background: #ff5f56; } .y { background: #ffbd2e; } .g { background: #27c93f; }
+  .title { color: #8a8779; font-size: 12px; margin-left: 8px; }
+  .body { flex: 1; padding: 14px 20px; overflow: hidden; font-size: 14px; line-height: 1.55; }
+  .line { white-space: pre-wrap; color: #c9c6ba; }
+  .prompt { color: #d97757; }
+  .cmd { color: #f5f4ee; }
+  .dim { color: #6f6c63; }
+  .ok { color: #7fb07a; }
+  .warn { color: #d9a55a; }
+  .key { color: #7fa8b8; }
+  .cursor { background: #e8e6de; color: #1f1e1d; }
+</style>
+</head>
+<body>
+<div id="term">
+  <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+    <span class="title">codegraph</span></div>
+  <div class="body" id="body"></div>
+</div>
+<script>
+const SCENE = [
+  { at: 0,     type: "cmd",  text: "codegraph index" },
+  { at: 1500,  html: '<span class="dim">indexed C:\\repos\\wispy</span>' },
+  { at: 1700,  html: '  files   <span class="ok">422</span>' },
+  { at: 1850,  html: '  symbols <span class="ok">3030</span>' },
+  { at: 2000,  html: '  imports <span class="ok">773</span> <span class="dim">(85 unresolved in-repo, 2544 external packages)</span>' },
+  { at: 2150,  html: '  calls   <span class="ok">3916</span> <span class="dim">(104 ambiguous)</span>' },
+  { at: 2400,  html: '' },
+
+  { at: 2700,  type: "cmd",  text: "codegraph ontology" },
+  { at: 4200,  html: '<span class="key"># ontology: wispy</span>' },
+  { at: 4350,  html: '<span class="dim">3588 entities, 9063 relations</span>' },
+  { at: 4500,  html: '' },
+  { at: 4600,  html: '  <span class="dim">role         modules  representative        confidence</span>' },
+  { at: 4750,  html: '  core         19       src/core              <span class="ok">1.0</span>' },
+  { at: 4870,  html: '  interface    18       src/channels/rest     <span class="ok">0.75</span>' },
+  { at: 4990,  html: '  entry        49       .../calendar-app/app  <span class="warn">0.62</span>' },
+  { at: 5110,  html: '  test         5        .../agentic/tests     <span class="ok">1.0</span>' },
+  { at: 5350,  html: '' },
+
+  { at: 5650,  type: "cmd",  text: "codegraph refs startGateway" },
+  { at: 7100,  html: '<span class="key"># startGateway</span>' },
+  { at: 7250,  html: '## definitions (1)' },
+  { at: 7370,  html: '- src/gateway/server.ts:32  <span class="dim">async function startGateway(opts: GatewayOpts)</span>' },
+  { at: 7550,  html: '## references (7)  <span class="dim">call: 3, import: 1, mention: 3</span>' },
+  { at: 7700,  html: '- src/cli/launch.ts   <span class="dim">229: const { startGateway } = await import("../gateway/server.js")</span>' },
+  { at: 7840,  html: '- src/daemon/runner.ts <span class="dim">239: const { startGateway } = await import(...)</span>' },
+  { at: 8050,  html: '' },
+
+  { at: 8350,  type: "cmd",  text: "codegraph advise" },
+  { at: 9800,  html: '<span class="key"># the move</span>' },
+  { at: 9950,  html: '<span class="cmd">Cover chat with tests</span>  <span class="dim">(payoff 10, effort 3, score 3.33)</span>' },
+  { at: 10150, html: '<span class="dim">20 call sites depend on src/core/agent.ts::chat and no test file imports it.</span>' },
+  { at: 10300, html: '<span class="dim">It is load-bearing and unverified.</span>' },
+  { at: 10500, html: '' },
+
+  { at: 10800, type: "cmd", text: "codegraph view --serve" },
+  { at: 12200, html: '<span class="ok">codegraph viewer on http://127.0.0.1:7777/</span>' },
+  { at: 12400, html: '<span class="dim">  double-click a node opens it in your editor</span>' },
+  { at: 12550, html: '<span class="dim">  watching for edits: the graph reindexes and refreshes itself</span>' },
+];
+
+function renderAt(t) {
+  const out = [];
+  let typing = null;
+  for (const step of SCENE) {
+    if (step.at > t) continue;
+    if (step.type === "cmd") {
+      const chars = Math.min(step.text.length, Math.floor((t - step.at) / 42));
+      const done = chars >= step.text.length;
+      out.push('<div class="line"><span class="prompt">$</span> <span class="cmd">' +
+               step.text.slice(0, chars) + '</span>' +
+               (done ? "" : '<span class="cursor"> </span>') + "</div>");
+      if (!done) typing = step;
+    } else {
+      out.push('<div class="line">' + (step.html || "&nbsp;") + "</div>");
+    }
+  }
+  if (!typing && Math.floor(t / 450) % 2 === 0) {
+    out.push('<div class="line"><span class="prompt">$</span> <span class="cursor"> </span></div>');
+  }
+  document.getElementById("body").innerHTML = out.slice(-24).join("");
+}
+
+window.renderAt = renderAt;
+renderAt(0);
+</script>
+</body>
+</html>

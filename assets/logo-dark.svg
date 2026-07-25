@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="520" height="120" role="img" aria-label="codegraph">
+  <g fill="none" stroke="#d97757" stroke-width="4" stroke-linecap="round">
+    <path d="M60 34 L34 60 M60 34 L86 60 M34 60 L60 86 M86 60 L60 86 M60 34 L60 86" opacity=".45"/>
+  </g>
+  <g fill="#d97757">
+    <circle cx="60" cy="34" r="9"/>
+    <circle cx="34" cy="60" r="7"/>
+    <circle cx="86" cy="60" r="7"/>
+  </g>
+  <circle cx="60" cy="86" r="11" fill="#161514" stroke="#d97757" stroke-width="4"/>
+  <text x="122" y="76" font-family="ui-monospace, 'Cascadia Code', Consolas, monospace"
+        font-size="46" font-weight="700" fill="#f0efe9">code<tspan fill="#d97757">graph</tspan></text>
+</svg>
