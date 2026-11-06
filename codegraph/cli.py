@@ -9,7 +9,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import advise, analyze, context, navigate, ontology, rules, view
+from . import advise, analyze, context, knowledge, navigate, ontology, rules, view
 from .graph import CodeGraph, build, load
 
 DEFAULT_INDEX = "CODEGRAPH.json"
@@ -99,6 +99,22 @@ def cmd_ontology(args) -> int:
     json_path, md_path = ontology.save(model, Path(args.repo).resolve())
     print(model.summary())
     print(f"\nwrote {json_path}\nwrote {md_path}")
+    return 0
+
+
+def cmd_knowledge(args) -> int:
+    roots = [Path(r).resolve() for r in (args.roots or [args.repo])]
+    missing = [r for r in roots if not r.exists()]
+    if missing:
+        print("no such path: " + ", ".join(str(m) for m in missing))
+        return 1
+    kg = knowledge.build(roots)
+    if args.json:
+        print(json.dumps(kg.to_dict(), indent=1))
+        return 0
+    print(kg.report())
+    if args.out:
+        print(f"\nwrote {kg.save(Path(args.out))}")
     return 0
 
 
@@ -210,6 +226,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("ontology", help="typed entities and relations with inferred roles")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_ontology)
+
+    p = sub.add_parser("knowledge", help="link graph over a markdown vault ([[wikilinks]])")
+    p.add_argument("--roots", nargs="*", help="vault directories (default: --repo)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the graph index to this path")
+    p.set_defaults(func=cmd_knowledge)
 
     p = sub.add_parser("def", help="where a symbol is defined")
     p.add_argument("name")
